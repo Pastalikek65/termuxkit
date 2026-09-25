@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        go: ["1.25", "1.27"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+      - run: go vet ./...
+      - run: go test ./... -count=1 -coverprofile=cover.out
+      - run: go tool cover -func=cover.out | tail -5
+      - name: coverage floor
+        run: |
+          total=$(go tool cover -func=cover.out | grep '^total' | awk '{print $3}' | tr -d '%')
+          echo "total coverage $total%"
+          awk -v t="$total" 'BEGIN{ if (t+0 < 70) {print "coverage below 70%"; exit 1} }'
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: termux cross-build
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...
